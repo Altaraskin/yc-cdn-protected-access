@@ -72,11 +72,17 @@ resource "yandex_iam_service_account" "ig-sa" {
   name = local.sa_name
 }
 
-# Назначение роли сервисному аккаунту
+# Назначение ролей сервисному аккаунту
 
 resource "yandex_resourcemanager_folder_iam_member" "storage-editor" {
   folder_id = var.folder_id
   role      = "storage.editor"
+  member    = "serviceAccount:${yandex_iam_service_account.ig-sa.id}"
+}
+
+resource "yandex_resourcemanager_folder_iam_member" "storage-configurer" {
+  folder_id = var.folder_id
+  role      = "storage.configurer"
   member    = "serviceAccount:${yandex_iam_service_account.ig-sa.id}"
 }
 
@@ -255,6 +261,60 @@ resource "yandex_storage_object" "content-object" {
   bucket     = "${yandex_storage_bucket.cdn-source.bucket}"
   key        = var.content_file_path
   source     = var.content_file_path
+}
+
+# Создание политики доступа для бакета
+
+resource "yandex_storage_bucket_policy" "cdn-access-policy" {
+  bucket = yandex_storage_bucket.cdn-source.bucket
+
+  depends_on = [
+    yandex_storage_object.index-object,
+    yandex_storage_object.content-object,
+  ]
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Id      = "cdn-access-policy"
+    Statement = [
+      {
+        Sid       = "deny-all-except-cdn"
+        Effect    = "Allow"
+        Principal = "*"
+        Action = [
+          "s3:ListBucket",
+          "s3:GetObject",
+        ]
+        Resource = [
+          "arn:aws:s3:::${var.bucket_name}/*",
+          "arn:aws:s3:::${var.bucket_name}",
+        ]
+        Condition = {
+          IpAddress = {
+            "yc:originip" = [
+              "188.72.110.0/24",
+              "188.72.111.0/24",
+            ]
+          }
+        }
+      },
+      {
+        Sid       = "allow-console-access"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "*"
+        Resource = [
+          "arn:aws:s3:::${var.bucket_name}/*",
+          "arn:aws:s3:::${var.bucket_name}",
+        ]
+        Condition = {
+          Bool = {
+            "aws:PrincipalIsAWSService" = "true"
+          }
+        }
+      },
+    ]
+  })
 }
 
 # Создание группы источников CDN

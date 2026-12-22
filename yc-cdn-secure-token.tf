@@ -72,17 +72,11 @@ resource "yandex_iam_service_account" "ig-sa" {
   name = local.sa_name
 }
 
-# Назначение ролей сервисному аккаунту
+# Назначение роли сервисному аккаунту
 
 resource "yandex_resourcemanager_folder_iam_member" "storage-editor" {
   folder_id = var.folder_id
   role      = "storage.editor"
-  member    = "serviceAccount:${yandex_iam_service_account.ig-sa.id}"
-}
-
-resource "yandex_resourcemanager_folder_iam_member" "storage-configurer" {
-  folder_id = var.folder_id
-  role      = "storage.configurer"
   member    = "serviceAccount:${yandex_iam_service_account.ig-sa.id}"
 }
 
